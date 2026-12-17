@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+build/
+dist/
+*.spec
+# Holds your API key. GitHub Actions creates its own copy from repo secrets.
+config.json

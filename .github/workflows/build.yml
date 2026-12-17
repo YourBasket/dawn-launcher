@@ -1,0 +1,56 @@
+# On every push: test the launcher, build DawnLauncher.exe, and publish it.
+# Launchers people already have notice the new release and offer to update.
+name: Build launcher
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest pyinstaller
+      - run: python -m pytest -q
+      - name: Write the built-in settings
+        shell: python
+        env:
+          DRIVE_FOLDER: ${{ secrets.DRIVE_FOLDER }}
+          DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}
+        run: |
+          import json, os
+          env = os.environ
+          values = {"folder": env["DRIVE_FOLDER"].strip(), "api_key": env["DRIVE_API_KEY"].strip(),
+                    "repo": env["GITHUB_REPOSITORY"], "build": int(env["GITHUB_RUN_NUMBER"])}
+          if not values["folder"] or not values["api_key"]:
+              print("::warning::DRIVE_FOLDER or DRIVE_API_KEY secret is missing, so the launcher will ask for them.")
+          with open("config.json", "w") as f:
+              json.dump(values, f)
+      - run: pyinstaller --onefile --windowed --name DawnLauncher --add-data "config.json:." main.py
+      - name: Describe this version
+        shell: python
+        env:
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          import hashlib, json, os
+          data = open("dist/DawnLauncher.exe", "rb").read()
+          info = {"build": int(os.environ["GITHUB_RUN_NUMBER"]), "size": len(data),
+                  "sha256": hashlib.sha256(data).hexdigest(), "notes": os.environ["NOTES"]}
+          with open("dist/version.json", "w") as f:
+              json.dump(info, f)
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$GITHUB_RUN_NUMBER"
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true  # only exists if this run was retried
+          gh release create "$tag" dist/DawnLauncher.exe dist/version.json --latest --target "$GITHUB_SHA" \
+            --title "Dawn Launcher $tag" --notes "Download DawnLauncher.exe and open it."
