@@ -98,4 +98,37 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Windows may show a SmartScreen warning the first time because the `.exe` isn't signed. Choose **More info > Run anyway**.
+## Windows warnings
+
+The `.exe` lists CProductions as its publisher under **Properties > Details**, but it isn't digitally signed, so Windows still treats the publisher as unknown.
+
+- **SmartScreen** ("Windows protected your PC"): choose **More info > Run anyway**.
+- **Smart App Control**: there is no way to allow a single app. It has to be turned off, or the app has to be signed with a trusted certificate. It can also block unsigned games.
+
+## Uninstall
+
+Delete `DawnLauncher.exe` and the folder `%LOCALAPPDATA%\DawnLauncher`. That folder holds the settings and every installed game, so copy out any saves you want first.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+*Status: not approved yet. Current downloads are unsigned.*
+
+- Committers and reviewers: [YourBasket](https://github.com/YourBasket)
+- Approvers: [YourBasket](https://github.com/YourBasket)
+
+Only the launcher is signed. Games are separate programs from the Drive folder and are not covered.
+
+## Privacy
+
+Dawn Launcher has no accounts, ads, analytics or tracking. It connects to two services:
+
+- **Google Drive**, to list and download games.
+- **GitHub**, to check for and download launcher updates.
+
+Like any website, they can see your IP address when the launcher connects. Settings and games stay on your PC. Games have their own behavior, which this doesn't cover.
+
+## License
+
+[MIT](LICENSE). Games in the Drive folder are not part of this project.

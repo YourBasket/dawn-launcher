@@ -7,11 +7,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: release
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      SIGNING: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,7 +36,43 @@ jobs:
               print("::warning::DRIVE_FOLDER or DRIVE_API_KEY secret is missing, so the launcher will ask for them.")
           with open("config.json", "w") as f:
               json.dump(values, f)
-      - run: pyinstaller --onefile --windowed --name DawnLauncher --add-data "config.json:." main.py
+      - run: python version_info.py ${{ github.run_number }} version_info.txt
+      - run: pyinstaller --onefile --windowed --name DawnLauncher --version-file version_info.txt --add-data "config.json:." main.py
+      - name: Check the publisher made it into the .exe
+        shell: pwsh
+        run: |
+          $info = (Get-Item dist/DawnLauncher.exe).VersionInfo
+          $info | Format-List CompanyName, ProductName, FileVersion
+          if ($info.CompanyName -ne "CProductions") { throw "Publisher is missing" }
+      # Signing is skipped until the SignPath values exist. See SIGNING.md.
+      - name: Hand the unsigned .exe to SignPath
+        if: env.SIGNING == 'true'
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: dist/DawnLauncher.exe
+      - name: Sign (waits for approval in SignPath)
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "1.0.${{ github.run_number }}.0"
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: signed
+      - name: Use the signed .exe
+        if: env.SIGNING == 'true'
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature signed/DawnLauncher.exe
+          $signature | Format-List Status, SignerCertificate
+          if ($signature.Status -ne "Valid") { throw "The signature isn't valid" }
+          Copy-Item signed/DawnLauncher.exe dist/DawnLauncher.exe -Force
       - name: Describe this version
         shell: python
         env:
@@ -53,4 +92,4 @@ jobs:
           tag="build-$GITHUB_RUN_NUMBER"
           gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true  # only exists if this run was retried
           gh release create "$tag" dist/DawnLauncher.exe dist/version.json --latest --target "$GITHUB_SHA" \
-            --title "Dawn Launcher $tag" --notes "Download DawnLauncher.exe and open it."
+            --title "Dawn Launcher $tag" --notes "Download DawnLauncher.exe and open it. [Code signing policy](https://github.com/$GITHUB_REPOSITORY#code-signing-policy)"
